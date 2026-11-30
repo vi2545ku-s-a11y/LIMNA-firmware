@@ -9,7 +9,8 @@ mot simulerade givare. Firmwaren är samma logik flyttad till en ESP32.
 **Steg 2 kör på kortet, med simulerade givare.** Kortet mäter varje minut,
 sparar i sitt eget minne, skickar över WiFi till Mosquitto på laptopen och
 syns i Grafana som bojen `LIMNA-ESP32`. Det startar av sig självt vid
-strömpåslag. Steg 1 väntar på RS485-modulen: Modbus-lagret är skrivet och
+strömpåslag. RS485-modulen är hemma (2026-11-30) men inte inkopplad och provad
+än, så steg 1 återstår: Modbus-lagret är skrivet och
 testat mot manualernas ramar, men inte mot riktiga givare.
 
 | Fil | Gör |
@@ -28,6 +29,10 @@ MicroPython sedan den fick en ersättning för `os.path`.
 
     make fwtest      testerna, på laptopen
     make esp32       kopiera allt till kortet och starta om det
+
+På Windows, där `make` saknas, gör `laptop/kortet.py` motsvarande arbete:
+flashar, kopierar, skriver `config.json`, byter grumlighetsgivarens adress och
+läser givarna genom kortet. Den läser fillistan ur Makefile.
 
 `config.json` på kortet har WiFi och MQTT och versionshanteras **aldrig**:
 
@@ -99,7 +104,7 @@ inte av processorn.
 | Del | Val |
 |---|---|
 | Styrkort | Waveshare ESP32-S3-DEV-KIT-N32R16V-M (ESP32-S3-WROOM-2-N32R16V: 32 MB **oktal** flash och 16 MB oktal PSRAM, båda 1,8 V). Avläst med `esptool flash-id` 2026-11-23 |
-| RS485 | SP3485-modul, 3,3 V, separata DE- och RE-pinnar |
+| RS485 | SP3485-modul, 3,3 V, DE och RE sammankopplade i ett stift, RSE. Kontrollmät, se under pinnarna |
 | pH/ORP-givare | Seeed S-pH&ORP-01A, adress 1 |
 | Grumlighetsgivare | Seeed S-DTS210-01, adress 2 |
 | Matning givare | 12 V **reglerat**, separat från styrkortet, gemensam jord. Grumlighetsgivaren kräver 12–24 V och klarar inte ett batteri som sjunkit under 12 V |
@@ -110,11 +115,17 @@ inte av processorn.
 |---|---|---|
 | GPIO 17 | RS485 DI | UART1 TX |
 | GPIO 18 | RS485 RO | UART1 RX |
-| GPIO 16 | RS485 DE | hög = sända |
-| GPIO 15 | RS485 RE | låg = ta emot (aktivt låg). Styrs ihop med DE |
+| GPIO 16 | RS485 RSE | hög = sända, låg = ta emot |
+| GPIO 15 | okopplad | RE på en modul med separata DE och RE. Firmwaren styr den ihop med GPIO 16 |
 | 3V3 / GND | RS485 VCC / GND | |
 | GPIO 4 | spänningsdelare från batteriet | ADC1. Steg 4 |
 | GPIO 5 | MOSFET för sensorrailen | Steg 4 |
+
+Koppla aldrig både GPIO 15 och GPIO 16 till RSE. De växlar inte i exakt samma
+ögonblick, så utgångarna skulle kortvarigt motverka varandra. Kontrollera med
+multimeter på strömlös modul att RSE har kontakt med både RE (ben 2) och DE
+(ben 3) på SP3485. Har modulen i stället separata stift kopplas DE till
+GPIO 16 och RE till GPIO 15. Koden är densamma i båda fallen.
 
 Undvik GPIO 0, 3, 45 och 46 (startläge), 19 och 20 (USB), 35–37 (PSRAM) och
 43–44 (seriekonsolen). Batterispänningen ska mätas på ADC1, alltså GPIO 1–10,
@@ -161,8 +172,8 @@ Firmwaren behöver bara två funktioner: **0x03** (läs register) och **0x06**
 
 - bygg ramen: adress, funktion, startregister, antal, CRC16 (Modbus,
   polynom 0xA001, startvärde 0xFFFF, låg byte först)
-- DE och RE höga, skriv ramen på UART, vänta tills den är skickad
-  (`uart.flush()`), DE och RE låga
+- RSE (DE och RE) hög, skriv ramen på UART, vänta tills den är skickad
+  (`uart.flush()`), RSE låg
 - läs svaret med timeout, kontrollera adress, funktionskod och CRC
 - ett felsvar (funktionskod + 0x80) är ett fel, inte ett värde
 

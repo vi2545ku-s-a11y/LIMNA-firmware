@@ -35,7 +35,7 @@ from led import Led
 DEFAULTS = {
     "buoy_id": "LIMNA-ESP32",
     "buoy_name": "ESP32 testkort",
-    "bus": "fake",                     # "fake" until the RS485 module is here
+    "bus": "fake",                     # "fake" until the RS485 bus is wired up
     "measure_interval_s": 60,
     "send_interval_s": 120,
     "warmup_s": 30,

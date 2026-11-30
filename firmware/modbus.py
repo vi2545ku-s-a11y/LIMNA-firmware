@@ -8,8 +8,8 @@ part that matters -- building and checking frames -- run as plain Python on
 the laptop, where test_firmware.py checks it against the frames printed in
 the sensor manuals.
 
-The part that needs hardware is RTUBus at the bottom: a UART and the DE/RE
-pins of the RS485 module. Nothing above it imports machine.
+The part that needs hardware is RTUBus at the bottom: a UART and the RSE
+pin (DE and RE joined) of the RS485 module. Nothing above it imports machine.
 """
 
 
@@ -83,13 +83,18 @@ def parse_write_reply(request, reply):
 
 
 class RTUBus:
-    """The real bus: UART1 plus the RS485 module's DE and RE pins.
+    """The real bus: UART1 plus the RS485 module's RSE pin.
 
-    DE high = transmit, RE low = receive (RE is active low), so they are
-    switched together: both high to send, both low to listen. Pins come from
-    the "pins" block in config.json, with the defaults from firmware/README.md.
+    RSE is DE and RE joined on the module: high = transmit, low = receive. It
+    is wired to the "de" pin (GPIO 16). The "re" pin (GPIO 15) is switched the
+    same way but left unconnected; it is only used by a module with separate
+    DE and RE pins. Never wire both to RSE: they do not switch at exactly the
+    same moment, so for an instant one output would drive against the other.
+    Pins come from the "pins" block in config.json, with the defaults from
+    firmware/README.md.
 
-    NOT YET TRIED AGAINST HARDWARE -- the RS485 module has not arrived.
+    NOT YET TRIED AGAINST HARDWARE -- the RS485 module is here, but the bus
+    has not been run with it yet.
     """
 
     def __init__(self, serie, pins, timeout_ms=200):
@@ -99,8 +104,8 @@ class RTUBus:
                          bits=serie["bytesize"], parity=parity,
                          stop=serie["stopbits"],
                          tx=pins.get("tx", 17), rx=pins.get("rx", 18))
-        self.de = Pin(pins.get("de", 16), Pin.OUT, value=0)
-        self.re = Pin(pins.get("re", 15), Pin.OUT, value=0)
+        self.de = Pin(pins.get("de", 16), Pin.OUT, value=0)   # to RSE
+        self.re = Pin(pins.get("re", 15), Pin.OUT, value=0)   # unconnected
         self.timeout_ms = timeout_ms
         # Sensor power. GPIO 5 drives the rail MOSFET from step 4; until it
         # is fitted these two only log.
